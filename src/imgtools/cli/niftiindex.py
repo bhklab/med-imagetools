@@ -59,7 +59,7 @@ DEFAULT_WORKERS: int = max(1, cpu_count - 2) if cpu_count is not None else 1
     "--n-jobs",
     type=int,
     default=DEFAULT_WORKERS,
-    help="Number of jobs to use for parallel processing.",
+    help="Number of parallel jobs for reading images with --deep.",
 )
 @click.option(
     "--force",
@@ -89,14 +89,15 @@ def niftiindex(
     extracts metadata, and writes an index CSV and cache under the output directory.
     By default, results are saved in a '.imgtools' folder next to the image directory.
     """
-    from imgtools.nifti.crawl import Crawler
     from imgtools.dicom.crawl import CrawlerOutputDirError
+    from imgtools.nifti.crawl import Crawler
+    from imgtools.nifti.crawl.parse_niftis import NIFTI_EXTENSIONS
 
     crawler = Crawler(
         nifti_dir=nifti_dir,
         scan_name_pattern=scan_name_pattern,
         mask_name_pattern=mask_name_pattern,
-        extensions=list(extensions) if extensions else [".nii.gz", ".nii"],
+        extensions=list(extensions or NIFTI_EXTENSIONS),
         output_dir=output_dir,
         dataset_name=dataset_name,
         deep=deep,
@@ -112,10 +113,14 @@ def niftiindex(
     except Exception as e:
         logger.exception("Unknown Crawling Error has occurred")
         # exit with a non-zero status code
-        raise click.ClickException(f"Crawling failed") from e
+        raise click.ClickException("Crawling failed") from e
     else:
         logger.info("Crawling completed successfully.")
-        logger.info("Crawl results saved to %s", crawler.output_dir)
+        out_root = crawler.output_dir or nifti_dir.parent / ".imgtools"
+        logger.info(
+            "Crawl results saved.",
+            path=str(out_root / (crawler.dataset_name or nifti_dir.name)),
+        )
 
 
 if __name__ == "__main__":

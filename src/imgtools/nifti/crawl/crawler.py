@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, PrivateAttr
 from imgtools.dicom.crawl.crawler import validate_output_dir
 from imgtools.loggers import logger, tqdm_logging_redirect
 from imgtools.nifti.crawl.parse_niftis import (
+    NIFTI_EXTENSIONS,
     ParseNiftiDirResult,
     parse_nifti_dir,
 )
@@ -41,7 +42,7 @@ class Crawler(BaseModel):
             "File extension(s) to search for. Single string or list. "
             "Defaults to NIfTI: '.nii.gz', '.nii'."
         ),
-        default=[".nii.gz", ".nii"],
+        default=list(NIFTI_EXTENSIONS),
     )
     deep: bool = Field(
         description="If True, read each image and run introspection (fingerprint). If False, only path and match metadata.",
@@ -55,8 +56,8 @@ class Crawler(BaseModel):
         ),
     )
     n_jobs: int = Field(
-        description="Number of parallel jobs for file introspection. 1 = sequential, -1 = all cores.",
-        default=1,
+        description="Parallel jobs for reading images when deep is True. 1 = sequential, -1 = all cores.",
+        default=-1,
     )
 
     # ---- Output ----
@@ -102,25 +103,3 @@ class Crawler(BaseModel):
                 force=self.force,
                 files=self.files,
             )
-
-
-if __name__ == "__main__":
-    # crawler = Crawler(
-    #     nifti_dir=Path("TotalsegmentatorMRI_dataset_v100"),
-    #     scan_name_pattern="{image_id}/{Modality}.nii.gz",
-    #     mask_name_pattern="{image_id}/segmentations/{ROI}.nii.gz",
-    #     force=True,
-    #     deep=True,
-    #     n_jobs=-1,
-    # )
-    # crawler.crawl()
-
-    crawler = Crawler(
-        nifti_dir=Path("final-formatted"),
-        scan_name_pattern="images/{disease_site}/{split}/images/{patient_id:d}_{SeriesInstanceUID}.nii.gz",
-        mask_name_pattern="images/{disease_site}/{split}/masks/{patient_id:d}_{SeriesInstanceUID}.nii.gz",
-        force=True,
-        deep=True,
-        n_jobs=-1,
-    )
-    crawler.crawl()
