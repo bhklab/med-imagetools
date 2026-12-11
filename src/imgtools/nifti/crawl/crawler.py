@@ -47,6 +47,13 @@ class Crawler(BaseModel):
         description="If True, read each image and run introspection (fingerprint). If False, only path and match metadata.",
         default=False,
     )
+    files: list[str] | None = Field(
+        default=None,
+        description=(
+            "Relative POSIX paths to index instead of walking nifti_dir. "
+            "When set, nifti_dir is only a dataset label and deep must be False."
+        ),
+    )
     n_jobs: int = Field(
         description="Number of parallel jobs for file introspection. 1 = sequential, -1 = all cores.",
         default=1,
@@ -93,6 +100,7 @@ class Crawler(BaseModel):
                 output_dir=self.output_dir,
                 dataset_name=self.dataset_name,
                 force=self.force,
+                files=self.files,
             )
 
 

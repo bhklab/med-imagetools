@@ -252,8 +252,8 @@ def _introspect(
     return extra
 
 
-def _process_one_nifti(
-    fpath: Path,
+def _process_one_nifti(  # noqa: PLR0917
+    fpath: Path | str,
     nifti_dir: Path,
     scan_regex: re.Pattern[str],
     scan_normalizers: dict[str, t.Callable[[str], str]],
@@ -265,11 +265,18 @@ def _process_one_nifti(
 ) -> tuple[dict[str, t.Any] | None, str]:
     """Process one NIfTI file: match pattern and introspect. For use in parallel processing.
 
+    Directory mode passes a ``Path`` and derives the relative POSIX path from
+    ``nifti_dir``. File-list mode passes that relative path as a string and
+    does not touch the filesystem.
+
     Returns
     -------
     (record, rel_path) : record is None if file did not match any pattern; rel_path is always the relative path.
     """
-    rel = fpath.relative_to(nifti_dir).as_posix()
+    if isinstance(fpath, Path):
+        rel = fpath.relative_to(nifti_dir).as_posix()
+    else:
+        rel = fpath
     result = _match_file(
         rel, scan_regex, scan_normalizers, mask_regex, mask_normalizers
     )
@@ -284,6 +291,12 @@ def _process_one_nifti(
             str(groups.get(k, "")) for k in shared_keys
         )
     if deep:
+        if not isinstance(fpath, Path):
+            msg = (
+                "deep=True requires filesystem paths; "
+                "file-list indexing only supports deep=False."
+            )
+            raise ValueError(msg)
         try:
             record.update(_introspect(fpath, file_type))
         except Exception as e:
@@ -292,8 +305,8 @@ def _process_one_nifti(
 
 
 @timer("Parsing all NIfTI files")
-def parse_all_niftis(
-    nifti_files: list[Path],
+def parse_all_niftis(  # noqa: PLR0917
+    nifti_files: t.Sequence[Path | str],
     nifti_dir: Path,
     scan_regex: re.Pattern[str],
     scan_normalizers: dict[str, t.Callable[[str], str]],
@@ -344,7 +357,7 @@ def parse_all_niftis(
 # ---------------------------------------------------------------------------
 
 
-def parse_nifti_dir(  # noqa: PLR0912, PLR0915
+def parse_nifti_dir(  # noqa: PLR0912, PLR0915, PLR0917
     nifti_dir: Path,
     scan_name_pattern: str,
     mask_name_pattern: str | None,
@@ -354,6 +367,7 @@ def parse_nifti_dir(  # noqa: PLR0912, PLR0915
     extensions: str | list[str] | None = None,
     deep: bool = False,
     n_jobs: int = -1,
+    files: list[str] | None = None,
 ) -> ParseNiftiDirResult:
     """Parse a directory of image files and build an index of matched scan/mask pairs.
 
@@ -377,6 +391,9 @@ def parse_nifti_dir(  # noqa: PLR0912, PLR0915
         If True, read each image and run _introspect (fingerprint). If False, only file-level metadata.
     n_jobs
         Number of parallel jobs for introspecting files. -1 uses all available cores.
+    files
+        Relative POSIX paths to index instead of walking ``nifti_dir``.
+        When set, ``nifti_dir`` is only a label (it need not exist) and ``deep`` must be False.
 
     Returns
     -------
@@ -387,17 +404,22 @@ def parse_nifti_dir(  # noqa: PLR0912, PLR0915
     Raises
     ------
     FileNotFoundError
-        If nifti_dir does not exist or no matching files found.
+        If nifti_dir does not exist (directory mode) or no matching files found.
     MetadataJoinColumnError
         If metadata_join_col is missing or invalid.
     ValueError
-        If all files are unmatched.
+        If all files are unmatched, or if ``files`` is set and ``deep`` is True.
     """
 
-    nifti_dir = nifti_dir.resolve()
-    if not nifti_dir.is_dir():
-        msg = f"Directory does not exist: {nifti_dir}"
-        raise FileNotFoundError(msg)
+    if files is not None and deep:
+        msg = "deep must be False when files is provided."
+        raise ValueError(msg)
+
+    if files is None:
+        nifti_dir = nifti_dir.resolve()
+        if not nifti_dir.is_dir():
+            msg = f"Directory does not exist: {nifti_dir}"
+            raise FileNotFoundError(msg)
 
     dataset_name = dataset_name or nifti_dir.name
     out_root = output_dir / dataset_name
@@ -423,9 +445,15 @@ def parse_nifti_dir(  # noqa: PLR0912, PLR0915
             shared_keys=cache.get("shared_keys", []),
         )
 
-    # Discover files
+    # Discover files, or keep the provided relative paths that match the extensions.
     resolved_extensions = _normalise_extensions(extensions)
-    nifti_files = find_niftis(nifti_dir, extensions=resolved_extensions)
+    nifti_files: t.Sequence[Path | str]
+    if files is None:
+        nifti_files = find_niftis(nifti_dir, extensions=resolved_extensions)
+    else:
+        nifti_files = [
+            rel for rel in files if rel.endswith(resolved_extensions)
+        ]
     logger.info(f"Found {len(nifti_files)} NIfTI files in {nifti_dir}.")
     if not nifti_files:
         msg = f"No matching files in {nifti_dir}"
