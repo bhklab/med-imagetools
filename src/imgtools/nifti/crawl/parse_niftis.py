@@ -213,9 +213,12 @@ def read_image(image_file: Path) -> sitk.Image:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmpfile = Path(tmpdir) / "tmp.nii.gz"
             img = nib.load(str(image_file))
+            if not isinstance(img, nib.Nifti1Image):
+                msg = f"nibabel fallback only supports NIfTI images, got {type(img).__name__}"
+                raise TypeError(msg) from sitk_error
             nib.save(
                 nib.Nifti1Image(img.get_fdata(), img.get_qform()), tmpfile
-            )  # type: ignore
+            )
             image = sitk.ReadImage(tmpfile)
     return image
 
@@ -224,8 +227,8 @@ def _introspect(
     fpath: Path,
     file_type: str,
 ) -> dict[str, t.Any]:
-    extra: dict[str, t.Any] = {}
     """Read one image and return a serialized fingerprint payload."""
+    extra: dict[str, t.Any] = {}
 
     sitk_img = read_image(fpath)
 
