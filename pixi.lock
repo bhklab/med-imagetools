@@ -13743,8 +13743,8 @@ packages:
   timestamp: 1733255681319
 - pypi: ./
   name: med-imagetools
-  version: 2.17.0
-  sha256: f46888bb64499dbd656a6ae919484e34f475b355778c333345172394281669a9
+  version: 2.18.0
+  sha256: 8b3fe5e84164f09279ec6703197c66ab21ddbe4886a8595d8dbb200e20c208e4
   requires_dist:
   - structlog>=25.0,<26
   - click>=8.1,<9
