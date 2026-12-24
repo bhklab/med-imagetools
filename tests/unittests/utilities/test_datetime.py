@@ -128,3 +128,25 @@ class TestParseDateTime:
         ok, result = parse_dicom_time("143015.5")
         assert ok is True
         assert result == time(14, 30, 15, 500000)
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("12", time(12)),
+            ("1230", time(12, 30)),
+            ("0905", time(9, 5)),
+        ],
+    )
+    def test_time_with_optional_components(self, value, expected):
+        """Test that minutes and seconds can be omitted, as DICOM allows."""
+        assert parse_dicom_time(value) == (True, expected)
+        assert parse_datetime("StudyTime", value) == expected
+
+    @pytest.mark.parametrize("value", ["9", "123", "12345", "1230.5"])
+    def test_time_with_invalid_length(self, value):
+        """Test that incomplete components are not guessed."""
+        ok, msg = parse_dicom_time(value)
+        assert ok is False
+        assert value in msg
+        with pytest.raises(ValueError, match="Failed to parse StudyTime"):
+            parse_datetime("StudyTime", value)
