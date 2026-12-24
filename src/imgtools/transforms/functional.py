@@ -52,8 +52,8 @@ def resample(
         If True, applies Gaussian smoothing before resampling when downsampling
         to reduce aliasing artifacts. Defaults to True.
     anti_alias_sigma : float | list[float] | None, optional
-        The standard deviation for the Gaussian smoothing kernel. If not
-        provided, it is automatically computed.
+        The standard deviation for the Gaussian smoothing kernel, in the units
+        of the image spacing. If not provided, it is automatically computed.
     transform : sitk.Transform | None, optional
         A transformation to apply to the image coordinates during resampling.
         Defaults to the identity transformation if not specified.
@@ -110,8 +110,10 @@ def resample(
         if not anti_alias_sigma:
             # sigma computation adapted from scikit-image
             # https://github.com/scikit-image/scikit-image/blob/master/skimage/transform/_warps.py
+            # sigma is in voxels there, but in physical units in SimpleITK
             anti_alias_sigma = list(
-                np.maximum(1e-11, (original_spacing / new_spacing - 1) / 2)
+                np.maximum(1e-11, (new_spacing / original_spacing - 1) / 2)
+                * original_spacing
             )
         sigma = np.where(downsample, anti_alias_sigma, 1e-11)
         image = sitk.SmoothingRecursiveGaussian(image, sigma)
