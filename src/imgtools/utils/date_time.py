@@ -189,11 +189,17 @@ def parse_dicom_time(dicom_time: str) -> ParsedResult:
     if not any(c.isdigit() for c in dicom_time):
         return False, f"No digits found in time: {dicom_time}"
 
-    # Try standard formats
-    try:
-        return True, datetime.strptime(dicom_time, "%H%M%S.%f").time()
-    except ValueError:
-        return True, datetime.strptime(dicom_time, "%H%M%S").time()
+    # Minutes and seconds are optional in DICOM (HH, HHMM, HHMMSS or
+    # HHMMSS.FFFFFF). The format has to be selected by length, because
+    # strptime also accepts single digits: "1230" as "%H%M%S" is 12:03:00.
+    time_formats = {2: "%H", 4: "%H%M", 6: "%H%M%S"}
+    time_format = time_formats.get(len(dicom_time.partition(".")[0]))
+    if time_format is None or ("." in dicom_time and time_format != "%H%M%S"):
+        return False, f"Expected HH, HHMM or HHMMSS[.FFFFFF], got {dicom_time}"
+    if "." in dicom_time:
+        time_format += ".%f"
+
+    return True, datetime.strptime(dicom_time, time_format).time()
 
 
 def datetime_to_iso_string(
